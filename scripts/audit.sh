@@ -2,7 +2,7 @@
 set -uo pipefail
 
 section=${1:-all}
-case "$section" in all|ssh|web) ;; *) printf 'Использование: %s [all|ssh|web]\n' "$0" >&2; exit 2 ;; esac
+case "$section" in all|ssh|web|docker) ;; *) printf 'Использование: %s [all|ssh|web|docker]\n' "$0" >&2; exit 2 ;; esac
 if (( EUID != 0 )); then
     exec sudo -- bash "$0" "$@"
 fi
@@ -50,6 +50,16 @@ if [[ "$section" == all || "$section" == web ]]; then
     public_writes=$(find /var/www/devops-site -perm -o+w -print 2>/dev/null) || public_writes='ошибка чтения каталога'
     key_mode=$(stat -c '%a' /etc/ssl/private/devops.key 2>/dev/null) || key_mode='ключ недоступен'
     check 'Ресурс защищён от записи всеми, права ключа 600' '600:' "$key_mode:$public_writes"
+fi
+
+if [[ "$section" == all || "$section" == docker ]]; then
+    printf '[5] Контейнеризация\n'
+    check 'Docker активен' active "$(systemctl is-active docker)"
+    check 'PostgreSQL отвечает' healthy "$(docker inspect -f '{{.State.Health.Status}}' app-db-1 2>/dev/null)"
+    listeners=$(ss -H -ltn 'sport = :5000 or sport = :5432') || exit 1
+    invalid=$(awk '$4 !~ /^127\.0\.0\.1:/ {print $4}' <<< "$listeners")
+    check 'Нет внешних портов 5000 и 5432' '' "$invalid"
+    check 'Файл /home/devops/app/.env с правами 600' 600 "$(stat -c '%a' /home/devops/app/.env 2>/dev/null)"
 fi
 
 printf 'Пройдено %s, не пройдено %s\n' "$pass" "$fail"
