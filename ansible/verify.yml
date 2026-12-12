@@ -1,0 +1,31 @@
+---
+- name: Verify the application without changing the VM
+  hosts: vm
+  become: true
+  tasks:
+    - name: Read container state
+      community.docker.docker_container_info:
+        name: "{{ app_container_name }}"
+      register: container_info
+
+    - name: Check that the container is running
+      ansible.builtin.assert:
+        that:
+          - container_info.exists
+          - container_info.container.State.Running
+
+    - name: Check direct application health
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ app_host_port }}/health"
+      register: direct_health
+
+    - name: Check public HTTP health through Nginx
+      ansible.builtin.uri:
+        url: http://127.0.0.1/health
+      register: nginx_health
+
+    - name: Validate health payloads
+      ansible.builtin.assert:
+        that:
+          - direct_health.json.status == "ok"
+          - nginx_health.json.status == "ok"

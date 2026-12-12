@@ -1,0 +1,12 @@
+---
+- name: Deploy reviewed application revision
+  hosts: vm
+  become: true
+  pre_tasks:
+    - name: Require a published image revision
+      ansible.builtin.assert:
+        that:
+          - app_tag is match('^[a-f0-9]{40}$')
+        fail_msg: Specify the full SHA published by the image job.
+  roles:
+    - app
